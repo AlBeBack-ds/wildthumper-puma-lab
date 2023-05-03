@@ -24,7 +24,7 @@ PUBLISH_ALL_VISIBLE_TAGETS_PERIOD = 0.1
 
 DEFAULT_AUTO_GENERATE = True
 DEFAULT_PERIOD = 3.0
-DEFAULT_VISIBLE_RANGE = 2.0
+DEFAULT_VISIBLE_RANGE = 3.0
 
 
 class WorldNode(Node):
@@ -61,12 +61,13 @@ class WorldNode(Node):
 
         self.targets = []  # {'x':double, 'y':double, 'd':double, 'name':str}
 
+        # Topics write
+        self.hit_publisher = self.create_publisher(String, 'hit', 10)
+        self.all_visible_targets_publisher = self.create_publisher(
+            MultipleTargets, 'all_visible_targets', 10)
         # Topics read
         self.hunter_pose_subscriber = self.create_subscription(
             Pose, 'turtle1/pose', self.callback_hunter_pose, 10)
-        # Services take
-        self.target_spawn_client = self.create_client(Spawn, 'spawn')
-        self.target_kill_client = self.create_client(Kill, 'kill')
         # Services give
         self.enable_server = self.create_service(
             SetBool, 'enable', self.callback_enable)
@@ -74,10 +75,13 @@ class WorldNode(Node):
             Trigger, 'new_target', self.callback_new_target)
         self.fire_server = self.create_service(
             Empty, 'fire', self.callback_fire)
-        # Topics write
-        self.hit_publisher = self.create_publisher(String, 'hit', 10)
-        self.all_visible_targets_publisher = self.create_publisher(
-            MultipleTargets, 'all_visible_targets', 10)
+        # Services take
+        self.target_spawn_client = self.create_client(Spawn, 'spawn')
+        while not self.target_spawn_client.wait_for_service(1):
+            self.get_logger().warn('Waiting for server turtlesim...')
+        self.target_kill_client = self.create_client(Kill, 'kill')
+        while not self.target_kill_client.wait_for_service(1):
+            self.get_logger().warn('Waiting for server turtlesim...')
 
         self.get_logger().info('Python version has been started')
 
@@ -106,42 +110,46 @@ class WorldNode(Node):
             if good_position:
                 self.spawn(random_x, random_y, random_d)
 
+    # Topics write
+    def publish_hit(self, name):
+        msg = String()
+        msg.data = name
+        self.hit_publisher.publish(msg)
+
+    def publish_all_visible_targets(self):
+        if self.hunter_pos_obtained and len(self.targets) > 0:
+            msg = MultipleTargets()
+            for target in self.targets:
+                delta_x = target['x'] - self.hunter_x
+                delta_y = target['y'] - self.hunter_y
+                # If target is inside the visible range
+                if math.sqrt(pow(delta_x, 2) + pow(delta_y, 2)) < target['d'] + self.visible_range:
+                    position = TargetPosition()
+                    if delta_x == 0 or delta_y == 0:
+                        position.rel_angle = 0.0
+                    else:
+                        # Absolute angle of the target [-pi:pi]
+                        target_angle = math.atan(delta_y / abs(delta_x))
+                        if delta_x < 0:
+                            target_angle = math.pi - target_angle
+                        # Relative angle to the target [-pi:pi]
+                        position.rel_angle = target_angle - self.hunter_yaw
+                        if abs(position.rel_angle) > math.pi:
+                            position.rel_angle = abs(
+                                position.rel_angle) - 2 * math.pi
+                    # Distance between centers
+                    position.rel_distance = math.sqrt(
+                        pow(delta_x, 2) + pow(delta_y, 2))
+                    msg.positions.append(position)
+            if len(msg.positions) > 0:
+                self.all_visible_targets_publisher.publish(msg)
+
     # Topics read
     def callback_hunter_pose(self, msg: Pose):
         self.hunter_x = msg.x
         self.hunter_y = msg.y
         self.hunter_yaw = msg.theta
         self.hunter_pos_obtained = True
-
-    # Services take
-    def spawn(self, x, y, d):
-        if self.target_spawn_client.service_is_ready():
-            request = Spawn.Request()
-            request.x = x
-            request.y = y
-            future = self.target_spawn_client.call_async(request)
-            future.add_done_callback(
-                partial(self.callback_spawn, x=x, y=y, d=d))
-        else:
-            self.get_logger().warn('Server turtlesim not ready')
-
-    def callback_spawn(self, future, x, y, d):
-        try:
-            response = future.result()
-            self.targets.append(
-                {'x': x, 'y': y, 'd': d, 'name': response.name})
-            self.get_logger().info(
-                'Spawned "{}" at ({}, {}) with diameter {}'.format(response.name, x, y, d))
-        except Exception as e:
-            self.get_logger().error('Server turtlesim call failed %r' % (e, ))
-
-    def kill(self, name):
-        if self.target_kill_client.service_is_ready():
-            request = Kill.Request()
-            request.name = name
-            self.target_kill_client.call_async(request)
-        else:
-            self.get_logger().warn('Server turtlesim not ready')
 
     # Services give
     def callback_enable(self, request: SetBool.Request, response: SetBool.Response) -> SetBool.Response:
@@ -183,37 +191,35 @@ class WorldNode(Node):
             self.publish_hit(target_name)
         return response
 
-    # Topics write
-    def publish_hit(self, name):
-        msg = String()
-        msg.data = name
-        self.hit_publisher.publish(msg)
+    # Services take
+    def spawn(self, x, y, d):
+        if self.target_spawn_client.service_is_ready():
+            request = Spawn.Request()
+            request.x = x
+            request.y = y
+            future = self.target_spawn_client.call_async(request)
+            future.add_done_callback(
+                partial(self.callback_spawn, x=x, y=y, d=d))
+        else:
+            self.get_logger().warn('Server turtlesim not ready')
 
-    def publish_all_visible_targets(self):
-        if self.hunter_pos_obtained and len(self.targets) > 0:
-            msg = MultipleTargets()
-            for target in self.targets:
-                delta_x = target['x'] - self.hunter_x
-                delta_y = target['y'] - self.hunter_y
-                # If target is inside the visible range
-                if math.sqrt(pow(delta_x, 2) + pow(delta_y, 2)) < target['d'] + self.visible_range:
-                    position = TargetPosition()
-                    if delta_x == 0 or delta_y == 0:
-                        position.rel_angle = 0.0
-                    else:
-                        # Absolute angle of the target [0:pi]
-                        target_angle = math.atan(delta_y / abs(delta_x))
-                        if delta_x < 0:
-                            target_angle = math.pi - target_angle
-                        position.rel_angle = target_angle - self.hunter_yaw
-                        if abs(position.rel_angle) > math.pi:
-                            position.rel_angle = abs(
-                                position.rel_angle) - 2 * math.pi
-                    # Distance between centers
-                    position.rel_distance = math.sqrt(
-                        pow(delta_x, 2) + pow(delta_y, 2))
-                    msg.positions.append(position)
-            self.all_visible_targets_publisher.publish(msg)
+    def callback_spawn(self, future, x, y, d):
+        try:
+            response = future.result()
+            self.targets.append(
+                {'x': x, 'y': y, 'd': d, 'name': response.name})
+            self.get_logger().info(
+                'Spawned "{}" at ({}, {}) with diameter {}'.format(response.name, x, y, d))
+        except Exception as e:
+            self.get_logger().error('Server turtlesim call failed %r' % (e, ))
+
+    def kill(self, name):
+        if self.target_kill_client.service_is_ready():
+            request = Kill.Request()
+            request.name = name
+            self.target_kill_client.call_async(request)
+        else:
+            self.get_logger().warn('Server turtlesim not ready')
 
 
 def main(args=None):

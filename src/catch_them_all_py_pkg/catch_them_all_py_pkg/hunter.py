@@ -17,12 +17,15 @@ from my_robot_interfaces.srv import AddPoint
 POINT_MIN_POSITION = 0.5
 POINT_MAX_POSITION = 10.5
 CONTROL_PERIOD = 0.01
-FIRE_DISTANCE_MIN = 0.1
+DISTANCE_MIN = 0.1
 
-DEFAULT_PATROL_SPEED = 0.5
-DEFAULT_LINEAR_V_MIN = 0.1
-DEFAULT_LINEAR_V_MAX = 1.0
-DEFAULT_LINEAR_A_MAX = 1.0
+K_LINEAR = 2.0
+K_ANGULAR = 3.0
+
+DEFAULT_PATROL_SPEED = 2.0
+DEFAULT_LINEAR_V_MIN = 1.0
+DEFAULT_LINEAR_V_MAX = 5.0
+DEFAULT_LINEAR_A_MAX = 3.0
 DEFAULT_ROLL_MAX = math.pi / 4
 
 
@@ -66,9 +69,16 @@ class HunterNode(Node):
         self.pos_obtained = False
         self.x = 0.0
         self.y = 0.0
+        # Roll: φ (phi), Pitch: θ (theta), Yaw: ψ (psi)
         self.yaw = 0.0
         self.linear_v = 0.0
         self.angular_v = 0.0
+
+        self.k_linear = K_LINEAR
+        self.k_angular = K_ANGULAR
+
+        self.target_distance_min = DISTANCE_MIN
+        self.point_distance_min = self.get_rad_min(self.patrol_speed) + DISTANCE_MIN
 
         self.target_locked = False
         self.target_angle = 0.0
@@ -77,37 +87,96 @@ class HunterNode(Node):
         self.points = []  # {'x':double, 'y':double}
         self.point_idx = 0
 
+        # Topics write
+        self.turtle_cmd_publisher = self.create_publisher(
+            Twist, 'turtle1/cmd_vel', 10)
         # Topics read
         self.pose_subscriber = self.create_subscription(
             Pose, 'turtle1/pose', self.callback_pose, 10)
         self.nearest_target_subscriber = self.create_subscription(
             TargetPosition, 'nearest_target', self.callback_nearest_target, 10)
-        # Services take
-        self.fire_client = self.create_client(Empty, 'fire')
         # Services give
         self.start_server = self.create_service(
             SetBool, 'start', self.callback_start)
         self.add_mission_point_server = self.create_service(
             AddPoint, 'add_mission_point', self.callback_add_mission_point)
-        # Topics write
-        self.turtle_cmd_publisher = self.create_publisher(
-            Twist, 'turtle1/cmd_vel', 10)
+        # Services take
+        self.fire_client = self.create_client(Empty, 'fire')
+        while not self.fire_client.wait_for_service(1):
+            self.get_logger().warn('Waiting for server world...')
 
         self.get_logger().info('Python version has been started')
 
-    def get_rad_min(self):
-        return pow(self.linear_v, 2) / constants.g / self.tan_roll_max
+    def get_rad_min(self, linear_v):
+        return pow(linear_v, 2) / constants.g / self.tan_roll_max
+
+    def get_linear_v(self, linear_v_desired):
+        if abs(linear_v_desired - self.linear_v) > self.linear_a_max / CONTROL_PERIOD:
+            delta_v = self.linear_a_max / CONTROL_PERIOD
+            if linear_v_desired < self.linear_v:
+                delta_v *= -1
+            linear_v_desired = self.linear_v + delta_v
+        if linear_v_desired < self.linear_v_min:
+            linear_v_desired = self.linear_v_min
+        if linear_v_desired > self.linear_v_max:
+            linear_v_desired = self.linear_v_max
+        return linear_v_desired
+
+    def get_angular_v(self, angular_v_desired):
+        if self.linear_v < self.linear_v_min:
+            angular_v_desired = 0.0
+        else:
+            if angular_v_desired > constants.g / self.linear_v:
+                angular_v_desired = constants.g / self.linear_v
+        return angular_v_desired
 
     def control(self):
         if self.pos_obtained:
             if self.target_locked:
-                # TODO: Go to target
-                # self.fire()
-                pass
+                linear_v = self.get_linear_v(
+                    self.target_distance * self.k_linear)
+                angular_v = self.get_angular_v(
+                    self.target_angle * self.k_angular)
+
+                self.publish_turtle_cmd(linear_v, angular_v)
+
+                if self.target_distance < self.target_distance_min:
+                    self.fire()
+                    self.target_locked = False
             else:
-                # TODO: Go to next point
-                pass
-            # self.publish_turtle_cmd(self, linear_x, linear_y, angular_z)
+                if len(self.points) > 0:
+                    linear_v = self.get_linear_v(self.patrol_speed)
+                    delta_x = self.points[self.point_idx]['x'] - self.x
+                    delta_y = self.points[self.point_idx]['y'] - self.y
+                    # Absolute angle of the point [-pi:pi]
+                    point_angle = math.atan(delta_y / abs(delta_x))
+                    if delta_x < 0:
+                        point_angle = math.pi - point_angle
+                    # Relative angle to the target [-pi:pi]
+                    rel_angle = point_angle - self.yaw
+                    if abs(rel_angle) > math.pi:
+                        rel_angle = abs(rel_angle) - 2 * math.pi
+                    angular_v = self.get_angular_v(rel_angle * self.k_angular)
+
+                    self.publish_turtle_cmd(linear_v, angular_v)
+
+                    distance = math.sqrt(pow(delta_x, 2) +
+                                         pow(delta_y, 2))
+                    if distance < self.point_distance_min:
+                        self.point_idx += 1
+                        if len(self.points) == self.point_idx:
+                            self.point_idx = 0
+
+    # Topics write
+    def publish_turtle_cmd(self, linear_v, angular_v):
+        msg = Twist()
+        msg.linear.x = linear_v
+        msg.linear.y = 0.0
+        msg.linear.z = 0.0
+        msg.angular.x = 0.0
+        msg.angular.y = 0.0
+        msg.angular.z = angular_v
+        self.turtle_cmd_publisher.publish(msg)
 
     # Topics read
     def callback_pose(self, msg: Pose):
@@ -123,14 +192,6 @@ class HunterNode(Node):
         self.target_distance = msg.rel_distance
         self.target_locked = True
 
-    # Services take
-    def fire(self):
-        if self.fire_client.service_is_ready():
-            request = Empty.Request()
-            self.fire_client.call_async(request)
-        else:
-            self.get_logger().warn('Server world not ready')
-
     # Services give
     def callback_start(self, request: SetBool.Request, response: SetBool.Response) -> SetBool.Response:
         if request.data and not self.started:
@@ -142,6 +203,7 @@ class HunterNode(Node):
         self.started = request.data
         response.success = True
         response.message = 'Hunter started' if self.started else 'Hunter stopped'
+        return response
 
     def callback_add_mission_point(self, request: AddPoint.Request, response: AddPoint.Response) -> AddPoint.Response:
         if request.point.x < POINT_MIN_POSITION or request.point.x > POINT_MAX_POSITION or \
@@ -152,20 +214,13 @@ class HunterNode(Node):
             response.success = True
         return response
 
-    # Topics write
-    def publish_turtle_cmd(self, linear_x, linear_y, angular_z):
-        msg = Twist()
-        linear = Vector3()
-        linear.x = linear_x
-        linear.y = linear_y
-        linear.z = 0.0
-        msg.linear = linear
-        angular = Vector3()
-        angular.x = 0.0
-        angular.y = 0.0
-        angular.z = angular_z
-        msg.angular = angular
-        self.turtle_cmd_publisher.publish(msg)
+    # Services take
+    def fire(self):
+        if self.fire_client.service_is_ready():
+            request = Empty.Request()
+            self.fire_client.call_async(request)
+        else:
+            self.get_logger().warn('Server world not ready')
 
 
 def main(args=None):

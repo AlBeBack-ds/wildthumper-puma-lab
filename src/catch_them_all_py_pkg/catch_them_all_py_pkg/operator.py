@@ -11,27 +11,55 @@ from my_robot_interfaces.srv import AddPoint
 
 POINT_MIN_POSITION = 0.5
 POINT_MAX_POSITION = 10.5
+TIMER_TICK = 1.0
+ENABLE_DELAY = 5.0
 
 
 class OperatorNode(Node):
     def __init__(self):
         super().__init__('operator')
 
+        # Topics write
+
         # Topics read
         self.hit_subscriber = self.create_subscription(
             String, 'hit', self.callback_hit, 10)
-        # Services take
-        self.enable_client = self.create_client(SetBool, 'enable')
-        self.start_client = self.create_client(SetBool, 'start')
-        self.add_mission_point_client = self.create_client(AddPoint, 'add_mission_point')
-        self.new_target_client = self.create_client(Trigger, 'new_target')
         # Services give
 
-        # Topics write
-
-        # TODO: Load points to hunter, start hunter, wait for some time and enable world
+        # Services take
+        self.enable_client = self.create_client(SetBool, 'enable')
+        while not self.enable_client.wait_for_service(1):
+            self.get_logger().warn('Waiting for server world...')
+        self.start_client = self.create_client(SetBool, 'start')
+        while not self.start_client.wait_for_service(1):
+            self.get_logger().warn('Waiting for server hunter...')
+        self.add_mission_point_client = self.create_client(AddPoint, 'add_mission_point')
+        while not self.add_mission_point_client.wait_for_service(1):
+            self.get_logger().warn('Waiting for server hunter...')
+        self.new_target_client = self.create_client(Trigger, 'new_target')
+        while not self.new_target_client.wait_for_service(1):
+            self.get_logger().warn('Waiting for server world...')
 
         self.get_logger().info('Python version has been started')
+
+        self.timeout_enable = ENABLE_DELAY
+
+        self.add_mission_point(2.5, 2.5)
+        self.add_mission_point(8.5, 2.5)
+        self.add_mission_point(8.5, 8.5)
+        self.add_mission_point(2.5, 8.5)
+        self.start()
+        self.get_logger().info('{:.0f}...'.format(self.timeout_enable))
+        self.timer_delayed_enable = self.create_timer(TIMER_TICK, self.run_game)
+
+    def run_game(self):
+        self.timeout_enable -= TIMER_TICK
+        if self.timeout_enable > 0:
+            self.get_logger().info('{:.0f}...'.format(self.timeout_enable))
+        else:
+            self.get_logger().info('Game begins')
+            self.destroy_timer(self.timer_delayed_enable)
+            self.enable()
 
     # Topics read
     def callback_hit(self, msg: String):
@@ -50,8 +78,7 @@ class OperatorNode(Node):
     def callback_enable(self, future):
         try:
             response = future.result()
-            if response.success:
-                self.get_logger().info('World enabled')
+            self.get_logger().info(response.message)
         except Exception as e:
             self.get_logger().error('Server world call failed %r' % (e, ))
 
@@ -67,8 +94,7 @@ class OperatorNode(Node):
     def callback_start(self, future):
         try:
             response = future.result()
-            if response.success:
-                self.get_logger().info('Hunter started')
+            self.get_logger().info(response.message)
         except Exception as e:
             self.get_logger().error('Server hunter call failed %r' % (e, ))
 

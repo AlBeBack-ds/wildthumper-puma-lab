@@ -21,26 +21,17 @@ class DetectorNode(Node):
 
         self.error = self.get_parameter('error').value
 
-        # Topics read
-        self.all_visible_targets_subscriber = self.create_subscription(
-            MultipleTargets, 'all_visible_targets', self.callback_all_visible_targets, 10)
-        # Services take
-
-        # Services give
-
         # Topics write
         self.nearest_target_publisher = self.create_publisher(
             TargetPosition, 'nearest_target', 10)
+        # Topics read
+        self.all_visible_targets_subscriber = self.create_subscription(
+            MultipleTargets, 'all_visible_targets', self.callback_all_visible_targets, 10)
+        # Services give
+
+        # Services take
 
         self.get_logger().info('Python version has been started')
-
-    # Topics read
-    def callback_all_visible_targets(self, msg: MultipleTargets):
-        # TODO: Find idx of minimum by rel_distance
-        idx = 0
-        self.get_logger().info(
-            'type of msg.positions[0] is {}'.format(type(msg.positions[0])))
-        self.publish_nearest_target(msg.positions[idx])
 
     # Topics write
     def publish_nearest_target(self, angle, distance):
@@ -48,6 +39,11 @@ class DetectorNode(Node):
         msg.rel_angle = angle
         msg.rel_distance = distance
         self.nearest_target_publisher.publish(msg)
+
+    # Topics read
+    def callback_all_visible_targets(self, msg: MultipleTargets):
+        nearest = min(msg.positions, key=lambda position: position.rel_distance)
+        self.publish_nearest_target(nearest.rel_angle, nearest.rel_distance)
 
 
 def main(args=None):

@@ -8,65 +8,45 @@ def generate_launch_description():
     turtlesim_node = Node(
         package='turtlesim',
         executable='turtlesim_node',
-        parameters=[
-            {'background_r': 135},
-            {'background_g': 206},
-            {'background_b': 235}
-        ]
+        # parameters=[
+        #     {'background_r': 135},
+        #     {'background_g': 206},
+        #     {'background_b': 235}
+        # ]
     )
 
     world_node = Node(
         package='catch_them_all_py_pkg',
         executable='world_node',
-        parameters=[
-            {'auto_generate': True},
-            {'period': 3.0},
-            {'visible_range': 2.0}
-        ],
-        arguments= [
-            "--ros-args",
-            "--log-level",
-            ["world_node:=", 'debug'],
-        ]
+        # parameters=[
+        #     {'auto_generate': True},
+        #     {'period': 3.0},
+        #     {'visible_range': 2.0}
+        # ]
     )
 
     hunter_node = Node(
         package='catch_them_all_py_pkg',
         executable='hunter_node',
-        parameters=[
-            {'patrol_speed': 0.5},
-            {'linear_v_min': 0.1},
-            {'linear_v_max': 1.0},
-            {'linear_a_max': 1.0}
-        ],
-        arguments= [
-            "--ros-args",
-            "--log-level",
-            ["hunter_node:=", 'debug'],
-        ]
+        # parameters=[
+        #     {'patrol_speed': 0.5},
+        #     {'linear_v_min': 0.1},
+        #     {'linear_v_max': 1.0},
+        #     {'linear_a_max': 1.0}
+        # ]
     )
 
     detector_node = Node(
         package='catch_them_all_py_pkg',
         executable='detector_node',
-        parameters=[
-            {'error': 0.1}
-        ],
-        arguments= [
-            "--ros-args",
-            "--log-level",
-            ["detector_node:=", 'DEBUG'],
-        ]
+        # parameters=[
+        #     {'error': 0.1}
+        # ]
     )
 
     operator_node = Node(
         package='catch_them_all_py_pkg',
-        executable='operator_node',
-        arguments= [
-            "--ros-args",
-            "--log-level",
-            ["operator_node:=", 'debug'],
-        ]
+        executable='operator_node'
     )
 
     ld.add_action(turtlesim_node)
