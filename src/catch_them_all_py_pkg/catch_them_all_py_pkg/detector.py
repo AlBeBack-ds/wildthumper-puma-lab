@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import rclpy
 from rclpy.node import Node
+import random
 
 from rcl_interfaces.msg import ParameterDescriptor, ParameterType
 
@@ -36,8 +37,10 @@ class DetectorNode(Node):
     # Topics write
     def publish_nearest_target(self, angle, distance):
         msg = TargetPosition()
-        msg.rel_angle = angle
-        msg.rel_distance = distance
+        angle_error = random.uniform(-DEFAULT_ERROR / 2, DEFAULT_ERROR / 2)
+        msg.rel_angle = angle + angle_error
+        distance_error = random.uniform(-DEFAULT_ERROR / 2, DEFAULT_ERROR / 2)
+        msg.rel_distance = distance + distance_error
         self.nearest_target_publisher.publish(msg)
 
     # Topics read

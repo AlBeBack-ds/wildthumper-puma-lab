@@ -60,6 +60,9 @@ class OperatorNode(Node):
             self.get_logger().info('Game begins')
             self.destroy_timer(self.timer_delayed_enable)
             self.enable()
+            self.new_target()
+            self.new_target()
+            self.new_target()
 
     # Topics read
     def callback_hit(self, msg: String):

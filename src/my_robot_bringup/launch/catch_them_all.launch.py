@@ -8,40 +8,40 @@ def generate_launch_description():
     turtlesim_node = Node(
         package='turtlesim',
         executable='turtlesim_node',
-        # parameters=[
-        #     {'background_r': 135},
-        #     {'background_g': 206},
-        #     {'background_b': 235}
-        # ]
+        parameters=[
+            {'background_r': 46},
+            {'background_g': 139},
+            {'background_b': 87}
+        ]
     )
 
     world_node = Node(
         package='catch_them_all_py_pkg',
         executable='world_node',
-        # parameters=[
-        #     {'auto_generate': True},
-        #     {'period': 3.0},
-        #     {'visible_range': 2.0}
-        # ]
+        parameters=[
+            {'auto_generate': True},
+            {'period': 3.0},
+            {'visible_range': 3.0}
+        ]
     )
 
     hunter_node = Node(
         package='catch_them_all_py_pkg',
         executable='hunter_node',
-        # parameters=[
-        #     {'patrol_speed': 0.5},
-        #     {'linear_v_min': 0.1},
-        #     {'linear_v_max': 1.0},
-        #     {'linear_a_max': 1.0}
-        # ]
+        parameters=[
+            {'patrol_speed': 2.0},
+            {'linear_v_min': 1.0},
+            {'linear_v_max': 5.0},
+            {'linear_a_max': 3.0}
+        ]
     )
 
     detector_node = Node(
         package='catch_them_all_py_pkg',
         executable='detector_node',
-        # parameters=[
-        #     {'error': 0.1}
-        # ]
+        parameters=[
+            {'error': 0.1}
+        ]
     )
 
     operator_node = Node(

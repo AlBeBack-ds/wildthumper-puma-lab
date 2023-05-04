@@ -17,8 +17,9 @@ from turtlesim.srv import Spawn, Kill
 
 TARGET_MIN_POSITION = 0.5
 TARGET_MAX_POSITION = 10.5
-TARGET_MIN_DIAMETER = 0.5
+TARGET_MIN_DIAMETER = 0.7
 TARGET_MAX_DIAMETER = 1.0
+TARGET_POSITION_LOOKUP_ATTEMPTS = 10
 
 PUBLISH_ALL_VISIBLE_TAGETS_PERIOD = 0.1
 
@@ -53,6 +54,7 @@ class WorldNode(Node):
             PUBLISH_ALL_VISIBLE_TAGETS_PERIOD, self.publish_all_visible_targets)
 
         self.enabled = False
+        self.add_target_busy = False
 
         self.hunter_pos_obtained = False
         self.hunter_x = 0.0
@@ -86,15 +88,18 @@ class WorldNode(Node):
         self.get_logger().info('Python version has been started')
 
     def add_target(self):
-        if self.enabled and self.hunter_pos_obtained:
+        if not self.add_target_busy and self.enabled and self.hunter_pos_obtained:
+            self.add_target_busy = True
             good_position = False
-            while True:  # TODO: Limit attempts for target parameters lookup
-                random_x = random.randint(
-                    TARGET_MIN_POSITION * 10, TARGET_MAX_POSITION * 10) / 10
-                random_y = random.randint(
-                    TARGET_MIN_POSITION * 10, TARGET_MAX_POSITION * 10) / 10
-                random_d = random.randint(
-                    TARGET_MIN_DIAMETER * 10, TARGET_MAX_DIAMETER * 10) / 10
+            attempts = TARGET_POSITION_LOOKUP_ATTEMPTS
+            while attempts > 0:
+                attempts -= 1
+                random_x = random.uniform(
+                    TARGET_MIN_POSITION, TARGET_MAX_POSITION)
+                random_y = random.uniform(
+                    TARGET_MIN_POSITION, TARGET_MAX_POSITION)
+                random_d = random.uniform(
+                    TARGET_MIN_DIAMETER, TARGET_MAX_DIAMETER)
                 good_position = True
                 for target in self.targets:
                     # If the new target is covering any other target
@@ -107,8 +112,18 @@ class WorldNode(Node):
                     good_position = False
                 if good_position:
                     break
+                self.get_logger().warn('Looking for better place for the target...')
             if good_position:
                 self.spawn(random_x, random_y, random_d)
+                result = True
+            else:
+                self.get_logger().error('Unable to find the good place for the new target')
+                result = False
+            self.add_target_busy = False
+        else:
+            self.get_logger().error('Unable to add target')
+            result = False
+        return result
 
     # Topics write
     def publish_hit(self, name):
@@ -155,7 +170,7 @@ class WorldNode(Node):
     def callback_enable(self, request: SetBool.Request, response: SetBool.Response) -> SetBool.Response:
         if request.data and not self.enabled and self.auto_generate:
             self.timer_add_target = self.create_timer(
-                self.period, self.add_target)  # TODO: Call self-hosted service using service routines instead of direct add_target() call
+                self.period, self.add_target)
         if not request.data and self.timer_add_target is not None:
             self.destroy_timer(self.timer_add_target)
             self.timer_add_target = None
@@ -165,16 +180,16 @@ class WorldNode(Node):
         return response
 
     def callback_new_target(self, request: Trigger.Request, response: Trigger.Response) -> Trigger.Response:
-        if self.enabled and not self.auto_generate:
-            self.add_target()
-            response.success = True
-            response.message = 'Target disposed'
+        if self.enabled:
+            if self.add_target():
+                response.success = True
+                response.message = 'Target disposed'
+            else:
+                response.success = True
+                response.message = 'Unable to dispose the target'
         else:
             response.success = False
-            if not self.enabled:
-                response.message = 'Targets disposal is disabled'
-            if self.auto_generate:
-                response.message = 'Manual targets disposal is not possible in auto generate mode'
+            response.message = 'Targets disposal is disabled'
         return response
 
     def callback_fire(self, request: Empty.Request, response: Empty.Response) -> Empty.Response:
