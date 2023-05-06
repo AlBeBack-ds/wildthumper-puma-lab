@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import QoSPresetProfiles
 import random
 import math
 from functools import partial
@@ -17,11 +18,11 @@ from turtlesim.srv import Spawn, Kill
 
 TARGET_MIN_POSITION = 0.5
 TARGET_MAX_POSITION = 10.5
-TARGET_MIN_DIAMETER = 0.7
+TARGET_MIN_DIAMETER = 0.8
 TARGET_MAX_DIAMETER = 1.0
 TARGET_POSITION_LOOKUP_ATTEMPTS = 10
 
-PUBLISH_ALL_VISIBLE_TAGETS_PERIOD = 0.1
+PUBLISH_ALL_VISIBLE_TAGETS_PERIOD = 0.05
 
 DEFAULT_AUTO_GENERATE = True
 DEFAULT_PERIOD = 3.0
@@ -64,12 +65,13 @@ class WorldNode(Node):
         self.targets = []  # {'x':double, 'y':double, 'd':double, 'name':str}
 
         # Topics write
-        self.hit_publisher = self.create_publisher(String, 'hit', 10)
+        self.hit_publisher = self.create_publisher(
+            String, 'hit', QoSPresetProfiles.get_from_short_key('services_default'))
         self.all_visible_targets_publisher = self.create_publisher(
-            MultipleTargets, 'all_visible_targets', 10)
+            MultipleTargets, 'all_visible_targets', QoSPresetProfiles.get_from_short_key('services_default'))
         # Topics read
         self.hunter_pose_subscriber = self.create_subscription(
-            Pose, 'turtle1/pose', self.callback_hunter_pose, 10)
+            Pose, 'turtle1/pose', self.callback_hunter_pose, QoSPresetProfiles.get_from_short_key('sensor_data'))
         # Services give
         self.enable_server = self.create_service(
             SetBool, 'enable', self.callback_enable)
@@ -146,12 +148,12 @@ class WorldNode(Node):
                         # Absolute angle of the target [-pi:pi]
                         target_angle = math.atan(delta_y / abs(delta_x))
                         if delta_x < 0:
-                            target_angle = math.pi - target_angle
+                            target_angle = math.copysign(math.pi - abs(target_angle), target_angle)
                         # Relative angle to the target [-pi:pi]
                         position.rel_angle = target_angle - self.hunter_yaw
                         if abs(position.rel_angle) > math.pi:
-                            position.rel_angle = abs(
-                                position.rel_angle) - 2 * math.pi
+                            position.rel_angle = math.copysign(
+                                2 * math.pi - abs(position.rel_angle), -position.rel_angle)
                     # Distance between centers
                     position.rel_distance = math.sqrt(
                         pow(delta_x, 2) + pow(delta_y, 2))

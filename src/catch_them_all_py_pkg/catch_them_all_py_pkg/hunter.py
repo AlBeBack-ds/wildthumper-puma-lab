@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import QoSPresetProfiles
 import math
 from scipy import constants
 
@@ -17,10 +18,10 @@ from my_robot_interfaces.srv import AddPoint
 POINT_MIN_POSITION = 0.5
 POINT_MAX_POSITION = 10.5
 CONTROL_PERIOD = 0.01
-DISTANCE_MIN = 0.1
+DISTANCE_MIN = 0.2
 
 K_LINEAR = 2.0
-K_ANGULAR = 3.0
+K_ANGULAR = 5.0
 
 DEFAULT_PATROL_SPEED = 2.0
 DEFAULT_LINEAR_V_MIN = 1.0
@@ -78,7 +79,8 @@ class HunterNode(Node):
         self.k_angular = K_ANGULAR
 
         self.target_distance_min = DISTANCE_MIN
-        self.point_distance_min = self.get_rad_min(self.patrol_speed) + DISTANCE_MIN
+        self.point_distance_min = self.get_rad_min(
+            self.patrol_speed) + DISTANCE_MIN
 
         self.target_locked = False
         self.target_angle = 0.0
@@ -89,12 +91,12 @@ class HunterNode(Node):
 
         # Topics write
         self.turtle_cmd_publisher = self.create_publisher(
-            Twist, 'turtle1/cmd_vel', 10)
+            Twist, 'turtle1/cmd_vel', QoSPresetProfiles.get_from_short_key('services_default'))
         # Topics read
         self.pose_subscriber = self.create_subscription(
-            Pose, 'turtle1/pose', self.callback_pose, 10)
+            Pose, 'turtle1/pose', self.callback_pose, QoSPresetProfiles.get_from_short_key('sensor_data'))
         self.nearest_target_subscriber = self.create_subscription(
-            TargetPosition, 'nearest_target', self.callback_nearest_target, 10)
+            TargetPosition, 'nearest_target', self.callback_nearest_target, QoSPresetProfiles.get_from_short_key('services_default'))
         # Services give
         self.start_server = self.create_service(
             SetBool, 'start', self.callback_start)
@@ -151,11 +153,12 @@ class HunterNode(Node):
                     # Absolute angle of the point [-pi:pi]
                     point_angle = math.atan(delta_y / abs(delta_x))
                     if delta_x < 0:
-                        point_angle = math.pi - point_angle
+                        point_angle = math.copysign(math.pi - abs(point_angle), point_angle)
                     # Relative angle to the target [-pi:pi]
                     rel_angle = point_angle - self.yaw
                     if abs(rel_angle) > math.pi:
-                        rel_angle = abs(rel_angle) - 2 * math.pi
+                        rel_angle = math.copysign(
+                            2 * math.pi - abs(rel_angle), -rel_angle)
                     angular_v = self.get_angular_v(rel_angle * self.k_angular)
 
                     self.publish_turtle_cmd(linear_v, angular_v)

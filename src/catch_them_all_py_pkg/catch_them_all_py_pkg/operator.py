@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import QoSPresetProfiles
 from functools import partial
 
 from std_msgs.msg import String
@@ -23,7 +24,7 @@ class OperatorNode(Node):
 
         # Topics read
         self.hit_subscriber = self.create_subscription(
-            String, 'hit', self.callback_hit, 10)
+            String, 'hit', self.callback_hit, QoSPresetProfiles.get_from_short_key('services_default'))
         # Services give
 
         # Services take

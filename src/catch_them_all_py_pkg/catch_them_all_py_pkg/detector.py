@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import QoSPresetProfiles
 import random
 
 from rcl_interfaces.msg import ParameterDescriptor, ParameterType
@@ -24,10 +25,10 @@ class DetectorNode(Node):
 
         # Topics write
         self.nearest_target_publisher = self.create_publisher(
-            TargetPosition, 'nearest_target', 10)
+            TargetPosition, 'nearest_target', QoSPresetProfiles.get_from_short_key('services_default'))
         # Topics read
         self.all_visible_targets_subscriber = self.create_subscription(
-            MultipleTargets, 'all_visible_targets', self.callback_all_visible_targets, 10)
+            MultipleTargets, 'all_visible_targets', self.callback_all_visible_targets, QoSPresetProfiles.get_from_short_key('services_default'))
         # Services give
 
         # Services take
