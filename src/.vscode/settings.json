@@ -69,7 +69,9 @@
         "stdexcept": "cpp",
         "stop_token": "cpp",
         "variant": "cpp",
-        "complex": "cpp"
+        "complex": "cpp",
+        "ranges": "cpp",
+        "span": "cpp"
     },
     "python.autoComplete.extraPaths": [
         "${workspaceFolder}/../install/my_robot_interfaces/local/lib/python3.10/dist-packages"
