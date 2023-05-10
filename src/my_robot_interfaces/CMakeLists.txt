@@ -13,17 +13,11 @@ find_package(ament_cmake REQUIRED)
 
 find_package(rosidl_default_generators REQUIRED)
 
-find_package(geometry_msgs REQUIRED)
-
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/HardwareStatus.msg"
   "msg/LedStates.msg"
-  "msg/TargetPosition.msg"
-  "msg/MultipleTargets.msg"
   "srv/ComputeRectangleArea.srv"
   "srv/SetLed.srv"
-  "srv/AddPoint.srv"
-  DEPENDENCIES geometry_msgs
 )
 
 ament_export_dependencies(rosidl_default_runtime)

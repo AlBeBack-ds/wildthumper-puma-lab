@@ -5,7 +5,7 @@
             "includePath": [
                 "${workspaceFolder}/**",
                 "/opt/ros/humble/include/**",
-                "${workspaceFolder}/../install/my_robot_interfaces/include/**"
+                "${workspaceFolder}/install/my_robot_interfaces/include/**"
             ],
             "defines": [],
             "compilerPath": "/usr/bin/clang-14",
