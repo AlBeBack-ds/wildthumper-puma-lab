@@ -32,10 +32,16 @@ Compatible with Ubuntu 22.04 and ROS2 Humble Hawksbill.
 ### Build all workspace packages or only one of them
 
     colcon build
+
     colcon build --packages-select my_robot_interfaces
     colcon build --packages-select my_robot_bringup
     colcon build --packages-select my_cpp_pkg
     colcon build --packages-select my_py_pkg --symlink-install
+    colcon build --packages-select basic_robot --symlink-install
+
+#### Build ArduPilot-Gazebo from sources
+
+    (cd ./3rdparty/ardupilot_gazebo && mkdir -p build && cd build && cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && make -j4)
 
 ### Add executable to path
 
@@ -73,3 +79,11 @@ Compatible with Ubuntu 22.04 and ROS2 Humble Hawksbill.
 
     ros2 launch my_robot_bringup robot_news_station.launch.py
     ros2 launch my_robot_bringup number_app.launch.py
+
+# Debug
+
+    gz topic -e -t /world/default/pose/info -n 1 | grep -A 12 'name: "Puma560"'
+
+    gz service -s /world/empty/set_pose \
+    --reqtype gz.msgs.Pose --reptype gz.msgs.Boolean --timeout 1000 \
+    --req 'name: "Puma560", position: {x: 1.0, y: 0.5, z: 0.0}'
