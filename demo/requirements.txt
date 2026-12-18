@@ -1,5 +1,6 @@
 empy==3.3.4
 MAVProxy==1.8.74
+numpy<2
 pymavlink==2.4.50
 pexpect==4.9.0
 future==0.18.2

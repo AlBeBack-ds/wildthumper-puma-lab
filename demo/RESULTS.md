@@ -1,6 +1,6 @@
 # Результаты контрольного прогона
 
-Проверка выполнена на airi-5 в Ubuntu 22.04.5 LTS, ROS 2 Humble и Gazebo Sim 8.16.0 (Harmonic). Чистая сборка `colcon build` завершилась для всех пяти пакетов без предупреждений. Отдельно собраны `ArduPilotPlugin` и Rover SITL. Валидатор Gazebo `gz sdf -k` вернул `Valid.`
+Проверка выполнена в Ubuntu 22.04.5 LTS, ROS 2 Humble и Gazebo Sim 8.16.0 (Harmonic). Чистая сборка `colcon build` завершилась для всех пяти пакетов без предупреждений. Отдельно собраны `ArduPilotPlugin` и Rover SITL. Валидатор Gazebo `gz sdf -k` вернул `Valid.`
 
 ## Геометрия и инерция
 

@@ -29,7 +29,7 @@ colcon build
 ./gazebo-mobile-robot-start.sh
 ```
 
-Команда запускает Gazebo, Rover SITL, мост ROS 2, `robot_state_publisher` и RViz2. Добавьте `gz_gui:=false rviz:=false` для запуска без окон. На виртуальном экране airi-5 для Gazebo использовался режим `gz_gui_engine:=ogre`.
+Команда запускает Gazebo, Rover SITL, мост ROS 2, `robot_state_publisher` и RViz2. Добавьте `gz_gui:=false rviz:=false` для запуска без окон. Для виртуального дисплея можно выбрать `gz_gui_engine:=ogre`.
 
 Чтобы открыть консоль MAVProxy, выполните в отдельном терминале.
 
@@ -95,4 +95,4 @@ source .venv/bin/activate
 python3 demo/verify.py
 ```
 
-[Результаты измерений на airi-5](demo/RESULTS.md)
+[Результаты измерений](demo/RESULTS.md)
