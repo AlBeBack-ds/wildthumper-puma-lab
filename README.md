@@ -1,89 +1,107 @@
-# ROS2 Workspace
+# Wild Thumper с манипулятором Puma560
 
-Collection of packages from ROS2 For Beginners course.
+Лабораторная работа по интеграции ArduPilot Rover SITL и ROS 2. Составная модель использует шасси и конфигурацию Rover из [учебного рабочего пространства](https://github.com/asmaslov/ros2_ws/tree/1272d3ba9aa9325b5fa7db937400a5adbce5dc6e) и его Puma560 с шестью управляемыми осями. Исходные учебные пакеты и самостоятельная модель Puma560 сохранены.
 
-## ROS2 Setup
+## Сборка
 
-Compatible with Ubuntu 22.04 and ROS2 Humble Hawksbill. 
+Целевая среда — Ubuntu 22.04, ROS 2 Humble и Gazebo Harmonic. Подключите подписанные репозитории ROS 2 и OSRF по инструкциям для [ROS 2 Humble](https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html) и [Gazebo Harmonic](https://gazebosim.org/docs/harmonic/install_ubuntu/). Мост Harmonic для Humble поставляется OSRF. [Инструкция по совместимым пакетам](https://gazebosim.org/docs/harmonic/ros_installation/).
 
-### Add Repository
+```bash
+sudo apt install build-essential cmake pkg-config git python3-pip python3-venv \
+  python3-colcon-common-extensions python3-numpy python3-lxml python3-dev \
+  libxml2-dev libxslt1-dev ros-humble-ros-base ros-humble-example-interfaces ros-humble-xacro ros-humble-rviz2 \
+  ros-humble-sdformat-urdf ros-humble-ros-gzharmonic gz-harmonic \
+  libgz-sim8-dev rapidjson-dev libopencv-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
-    sudo apt install software-properties-common
-    sudo add-apt-repository universe
-    sudo apt update && sudo apt install curl -y
-    sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o /usr/share/keyrings/ros-archive-keyring.gpg
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo $UBUNTU_CODENAME) main" | sudo tee /etc/apt/sources.list.d/ros2.list > /dev/null
-    sudo apt update
-    sudo apt upgrade
+source /opt/ros/humble/setup.bash
+colcon build
+./demo/build_sitl.sh
+```
 
- 
-### Install ROS2 Humble Hawksbill
+Команда `colcon build` собирает все пять ROS-пакетов. Скрипт `build_sitl.sh` использует commit-пины подмодулей и собирает отдельно библиотеку `libArduPilotPlugin.so` и бинарник `ardurover`. Gazebo разрешает меши относительно путей установленных пакетов, а RViz2 использует URI `package://basic_robot/…`.
 
-    sudo apt install ros-humble-desktop ros-dev-tools
+Git-пакет можно распаковать командой `git clone -b codex/mobile-manipulator mobile-manipulator.bundle ros2_ws`. После клонирования из пакета команда сборки подтянет подмодули из их исходных репозиториев.
 
-### Add to ~/.bashrc
+## Запуск и демонстрация
 
-    # ROS
-    source /opt/ros/humble/setup.bash
-    source /usr/share/colcon_argcomplete/hook/colcon-argcomplete.bash
+Из корня рабочего пространства
 
-## Build
+```bash
+./gazebo-mobile-robot-start.sh
+```
 
-### Build all workspace packages or only one of them
+Скрипт загружает overlay и запускает Gazebo, мост, `robot_state_publisher`, RViz2 и Rover SITL. Для запуска без окон добавьте `gz_gui:=false rviz:=false`. На виртуальном экране airi-5 для Gazebo использован программный рендер `gz_gui_engine:=ogre`.
 
-    colcon build
+В отдельном терминале откройте консоль MAVProxy.
 
-    colcon build --packages-select my_robot_interfaces
-    colcon build --packages-select my_robot_bringup
-    colcon build --packages-select my_cpp_pkg
-    colcon build --packages-select my_py_pkg --symlink-install
-    colcon build --packages-select basic_robot --symlink-install
+```bash
+source .venv/bin/activate
+mavproxy.py --master=tcp:127.0.0.1:5760 --sitl=127.0.0.1:5501
+```
 
-#### Build ArduPilot-Gazebo from sources
+При ручном запуске используйте `./gazebo-mobile-robot-start.sh --manual-sitl`, затем запустите `./sitl-start.sh` во втором терминале. Второй скрипт запускает Rover с `wildthumper.parm` и открывает консоль MAVProxy.
 
-    (cd ./3rdparty/ardupilot_gazebo && mkdir -p build && cd build && cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && make -j4)
+Дождитесь сообщения `ArduPilot Ready` и инициализации EKF. Затем введите в MAVProxy
 
-### Add executable to path
+```text
+mode manual
+rc 1 1500
+rc 3 1500
+arm safetyoff
+arm throttle
+rc 3 1620
+rc 1 1570
+```
 
-    source ./install/local_setup.bash
+Пока платформа движется, подайте команды манипулятору из терминала ROS 2
 
-### Run packages individually
+```bash
+source install/setup.bash
+ros2 run basic_robot demo_arm.py
+```
 
-    ros2 run my_cpp_pkg cpp_node
-    ros2 run my_cpp_pkg robot_news_station
-    ros2 run my_cpp_pkg smartphone
-    ros2 run my_cpp_pkg number_publisher
-    ros2 run my_cpp_pkg number_counter
-    ros2 run my_cpp_pkg add_two_ints_server
-    ros2 run my_cpp_pkg add_two_ints_client_no_oop
-    ros2 run my_cpp_pkg add_two_ints_client
-    ros2 run my_cpp_pkg number_counter_reset_caller
-    ros2 run my_cpp_pkg hw_status_publisher
-    ros2 run my_cpp_pkg battery
-    ros2 run my_cpp_pkg led_panel
+Сценарий задаёт две позы и возвращает манипулятор в нулевую. Достижение каждой позы проверяется по измеренным углам всех шести осей из Gazebo. Для разовой команды к отдельному шарниру используйте `ros2 topic pub --once /arm/j1/cmd_pos std_msgs/msg/Float64 '{data: 0.45}'`. Значения задаются в радианах.
 
-    ros2 run my_py_pkg py_node
-    ros2 run my_py_pkg robot_news_station
-    ros2 run my_py_pkg smartphone
-    ros2 run my_py_pkg number_publisher
-    ros2 run my_py_pkg number_counter
-    ros2 run my_py_pkg add_two_ints_server
-    ros2 run my_py_pkg add_two_ints_client_no_oop
-    ros2 run my_py_pkg add_two_ints_client
-    ros2 run my_py_pkg number_counter_reset_caller
-    ros2 run my_py_pkg hw_status_publisher
-    ros2 run my_py_pkg battery
-    ros2 run my_py_pkg led_panel
+Чтобы закончить движение, подайте в MAVProxy
 
-### Launch
+```text
+rc 3 1500
+rc 1 1500
+disarm
+```
 
-    ros2 launch my_robot_bringup robot_news_station.launch.py
-    ros2 launch my_robot_bringup number_app.launch.py
+В RViz2 активны RobotModel и TF. Цепочку и показания можно проверить командами
 
-# Debug
+```bash
+ros2 topic echo --once /joint_states
+ros2 run tf2_ros tf2_echo odom link7
+```
 
-    gz topic -e -t /world/default/pose/info -n 1 | grep -A 12 'name: "Puma560"'
+## Модель, физика и контуры управления
 
-    gz service -s /world/empty/set_pose \
-    --reqtype gz.msgs.Pose --reptype gz.msgs.Boolean --timeout 1000 \
-    --req 'name: "Puma560", position: {x: 1.0, y: 0.5, z: 0.0}'
+- Цепочка крепления проходит через `base_link → top_chassis_link → puma_adapter → link1`. Два фиксированных соединения крепят переходную площадку толщиной 28 мм к верхней панели и основание Puma560 к площадке. Шесть поворотных суставов продолжают цепочку от `link1` до `link7`. Оси и ориентации взяты из исходного Puma560.
+- Масштаб манипулятора равен 0,26. Линейные размеры масштабируются с коэффициентом *s*, массы с *s³*, а тензоры инерции с *s⁵* при сохранении плотности. Модель учитывает массу переходника и аккумулятора под площадкой. Предельные углы плеча и локтя ограничены, чтобы звенья проходили над корпусом.
+- MAVProxy передаёт команды Rover SITL. Связь между Rover и `ArduPilotPlugin` использует JSON на UDP 9002. Модель сохраняет каналы 0 и 2 плагина и функции выходов SERVO1 и SERVO3 из `wildthumper.parm`. Этот контур задаёт скорости шести колёс.
+- Мост ROS → Gazebo доставляет команды `std_msgs/msg/Float64` с `/arm/j1/cmd_pos` … `/arm/j6/cmd_pos` шести `JointPositionController`. Плагины прикладывают ограниченные моменты на суставах Puma. Обратный мост публикует реальные положения и скорости на `/joint_states`. Узел `robot_state_publisher` публикует локальные TF, а источник одометрии Gazebo обеспечивает `odom → base_link`. RViz2 и ROS-узлы визуализации используют `/clock` из симуляции.
+
+## Проверки
+
+```bash
+source install/setup.bash
+python3 demo/check_model.py
+```
+
+Геометрическая проверка контролирует дерево, наличие мешей, корректность собственных значений тензоров и статические запасы в 729 конфигурациях по диапазонам углов. Она проверяет просвет между подвижными частями Puma и палубой и запас проекции центра масс внутри прямоугольника опоры на ровной поверхности.
+
+Для проверки с реальным Gazebo запустите стенд с SITL. Во втором терминале, без открытой сессии MAVProxy, выполните
+
+```bash
+source install/setup.bash
+source .venv/bin/activate
+python3 demo/verify.py
+```
+
+Сценарий использует настоящую консоль MAVProxy и одновременные команды ROS 2. Он проверяет наличие TF до `link7`, перемещение и поворот базы, крен и тангаж, а также движение шарниров в тот же интервал, когда база едет.
+
+Измерения контрольного прогона приведены в [результатах проверки](demo/RESULTS.md).

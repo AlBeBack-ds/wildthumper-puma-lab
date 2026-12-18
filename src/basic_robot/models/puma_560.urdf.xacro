@@ -2,6 +2,7 @@
 <robot name="Puma560" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
     <xacro:include filename="colors.xacro"/>
+    <xacro:arg name="standalone" default="true"/>
 
     <xacro:macro name="inertial_sphere" params="mass radius *origin">
         <inertial>
@@ -75,57 +76,53 @@
     <xacro:property name="a_5" value="0"/>
     <xacro:property name="a_6" value="0"/>
 
-    <link name="world"/>
+    <xacro:if value="$(arg standalone)">
+        <link name="world"/>
 
-    <!-- Virtual Joint to move robot towards X -->
-    <joint name="base_x" type="prismatic">
-        <parent link="world"/>
-        <child link="virtual_link_x"/>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <axis xyz="1 0 0"/>
-        <limit lower="-10.0" upper="10.0" effort="1000.0" velocity="1.0"/>
-    </joint>
+        <!-- Virtual Joint to move robot towards X -->
+        <joint name="base_x" type="prismatic">
+            <parent link="world"/>
+            <child link="virtual_link_x"/>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <axis xyz="1 0 0"/>
+            <limit lower="-10.0" upper="10.0" effort="1000.0" velocity="1.0"/>
+        </joint>
 
-    <!-- Virtual Link X -->
-    <link name="virtual_link_x">
-        <inertial>
-            <mass value="0.01"/>
-            <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
-        </inertial>
-    </link>
+        <!-- Virtual Link X -->
+        <link name="virtual_link_x">
+            <inertial>
+                <mass value="0.01"/>
+                <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
+            </inertial>
+        </link>
 
-    <!-- Virtual Joint to move robot towards Y -->
-    <joint name="base_y" type="prismatic">
-        <parent link="virtual_link_x"/>
-        <child link="virtual_link_y"/>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <axis xyz="0 1 0"/>
-        <limit lower="-10.0" upper="10.0" effort="1000.0" velocity="1.0"/>
-    </joint>
+        <!-- Virtual Joint to move robot towards Y -->
+        <joint name="base_y" type="prismatic">
+            <parent link="virtual_link_x"/>
+            <child link="virtual_link_y"/>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <axis xyz="0 1 0"/>
+            <limit lower="-10.0" upper="10.0" effort="1000.0" velocity="1.0"/>
+        </joint>
 
-    <!-- Virtual Link Y -->
-    <link name="virtual_link_y">
-        <inertial>
-            <mass value="0.01"/>
-            <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
-        </inertial>
-    </link>
+        <!-- Virtual Link Y -->
+        <link name="virtual_link_y">
+            <inertial>
+                <mass value="0.01"/>
+                <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
+            </inertial>
+        </link>
 
-    <!-- Virtual Joint to move robot towards Z -->
-    <joint name="base_z" type="prismatic">
-        <parent link="virtual_link_y"/>
-        <child link="link1"/>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <axis xyz="0 0 1"/>
-        <limit lower="-10.0" upper="10.0" effort="1000.0" velocity="1.0"/>
-    </joint>
+        <!-- Virtual Joint to move robot towards Z -->
+        <joint name="base_z" type="prismatic">
+            <parent link="virtual_link_y"/>
+            <child link="link1"/>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <axis xyz="0 0 1"/>
+            <limit lower="-10.0" upper="10.0" effort="1000.0" velocity="1.0"/>
+        </joint>
 
-    <!-- Virtual Joint to place robot fixed in the world -->
-    <!-- <joint name="world_to_base" type="fixed">
-        <parent link="world"/>
-        <child link="link1"/>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-    </joint> -->
+    </xacro:if>
 
     <!-- Waist / Pedestal -->   
     <link name="link1">
@@ -208,9 +205,36 @@
                 <cylinder radius="${radius_3_3}" length="${length_3_3}"/>
             </geometry>
         </collision>
-        <xacro:inertial_cylinder mass="2.5" length="${length_3_1}" radius="${radius_3_1}">
-            <origin xyz="0 0 ${length_3_1/2+0.03}" rpy="0 0 0"/>
-        </xacro:inertial_cylinder>
+        <!-- Uniform-density estimate for the three shoulder collision shapes.
+             Sum their central tensors about the compound center of mass. -->
+        <xacro:property name="v3a" value="${M_PI * radius_3_1**2 * length_3_1}"/>
+        <xacro:property name="v3b" value="${length_3_2 * width_3_2 * height_3_2}"/>
+        <xacro:property name="v3c" value="${M_PI * radius_3_3**2 * length_3_3}"/>
+        <xacro:property name="rho3" value="${2.5 / (v3a + v3b + v3c)}"/>
+        <xacro:property name="m3a" value="${rho3 * v3a}"/>
+        <xacro:property name="m3b" value="${rho3 * v3b}"/>
+        <xacro:property name="m3c" value="${rho3 * v3c}"/>
+        <xacro:property name="x3b" value="${length_3_2 / 2}"/>
+        <xacro:property name="z3a" value="${length_3_1 / 2 + 0.03}"/>
+        <xacro:property name="z3b" value="${width_3_2 / 2 + 0.04}"/>
+        <xacro:property name="z3c" value="${length_3_3 / 2 + 0.04}"/>
+        <xacro:property name="x3" value="${(m3b*x3b + m3c*a_2)/2.5}"/>
+        <xacro:property name="z3" value="${(m3a*z3a + m3b*z3b + m3c*z3c)/2.5}"/>
+        <xacro:property name="dz3" value="${m3a*(z3a-z3)**2 + m3b*(z3b-z3)**2 + m3c*(z3c-z3)**2}"/>
+        <xacro:property name="dx3" value="${m3a*x3**2 + m3b*(x3b-x3)**2 + m3c*(a_2-x3)**2}"/>
+        <xacro:property name="transverse3"
+                        value="${(m3a*(3*radius_3_1**2+length_3_1**2)
+                                  + m3c*(3*radius_3_3**2+length_3_3**2))/12}"/>
+        <inertial>
+            <origin xyz="${x3} 0 ${z3}" rpy="0 0 0"/>
+            <mass value="2.5"/>
+            <inertia ixx="${transverse3 + m3b*(height_3_2**2+width_3_2**2)/12 + dz3}"
+                     iyy="${transverse3 + m3b*(length_3_2**2+width_3_2**2)/12 + dx3 + dz3}"
+                     izz="${(m3a*radius_3_1**2 + m3c*radius_3_3**2)/2
+                            + m3b*(length_3_2**2+height_3_2**2)/12 + dx3}"
+                     ixy="0" iyz="0"
+                     ixz="${m3a*x3*(z3a-z3) - m3b*(x3b-x3)*(z3b-z3) - m3c*(a_2-x3)*(z3c-z3)}"/>
+        </inertial>
     </link>
 
     <joint name="j3" type="revolute">
@@ -235,7 +259,7 @@
                 <box size="${length_4} ${height_4} ${width_4}"/>
             </geometry>
         </collision>
-        <xacro:inertial_box mass="2.5" length="${length_4}" width="${width_4}" height="${height_4}">
+        <xacro:inertial_box mass="2.5" length="${length_4}" width="${height_4}" height="${width_4}">
             <origin xyz="${length_4/2-0.136} 0 ${-a_3}" rpy="0 0 0"/>
         </xacro:inertial_box>
     </link>
@@ -283,6 +307,11 @@
             </geometry>
             <material name="green"/>
         </visual>
+        <collision>
+            <geometry>
+                <cylinder radius="${radius_6}" length="${length_6}"/>
+            </geometry>
+        </collision>
         <xacro:inertial_cylinder mass="0.3" length="${length_6}" radius="${radius_6}">
             <origin xyz="0 0 0" rpy="0 0 0"/>
         </xacro:inertial_cylinder>
@@ -315,63 +344,65 @@
         </xacro:inertial_cylinder>
     </link>
 
-    <!-- ROS 2 Control Hardware Interface -->
-    <ros2_control name="GazeboSimSystem" type="system">
-        <hardware>
-            <plugin>gz_ros2_control/GazeboSimSystem</plugin>
-        </hardware>
-        <joint name="base_x">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-        <joint name="base_y">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-        <joint name="base_z">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-        <joint name="j1">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-        <joint name="j2">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-        <joint name="j3">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-        <joint name="j4">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-        <joint name="j5">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-        <joint name="j6">
-            <command_interface name="position"/>
-            <state_interface name="position"/>
-            <state_interface name="velocity"/>
-        </joint>
-    </ros2_control>
+    <xacro:if value="$(arg standalone)">
+        <!-- ROS 2 Control Hardware Interface -->
+        <ros2_control name="GazeboSimSystem" type="system">
+            <hardware>
+                <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+            </hardware>
+            <joint name="base_x">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+            <joint name="base_y">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+            <joint name="base_z">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+            <joint name="j1">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+            <joint name="j2">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+            <joint name="j3">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+            <joint name="j4">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+            <joint name="j5">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+            <joint name="j6">
+                <command_interface name="position"/>
+                <state_interface name="position"/>
+                <state_interface name="velocity"/>
+            </joint>
+        </ros2_control>
 
-    <!-- Gazebo Harmonic ROS 2 Control Plugin -->
-    <gazebo>
-        <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
-            <parameters>$(find basic_robot)/config/controllers.yaml</parameters>
-        </plugin>
-    </gazebo>
+        <!-- Gazebo Harmonic ROS 2 Control Plugin -->
+        <gazebo>
+            <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+                <parameters>$(find basic_robot)/config/controllers.yaml</parameters>
+            </plugin>
+        </gazebo>
 
+    </xacro:if>
 </robot>
