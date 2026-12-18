@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Move the arm through the demonstration poses and check Gazebo feedback."""
 from time import monotonic
 
 import rclpy

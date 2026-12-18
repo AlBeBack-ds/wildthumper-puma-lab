@@ -1,4 +1,3 @@
-"""Start the integrated rover and arm; use the launch arguments on headless hosts."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import os

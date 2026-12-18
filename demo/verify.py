@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Exercise the two live control paths, then check odometry, joint feedback and TF."""
 import argparse
 import json
 from math import asin, atan2, cos, hypot, sin
@@ -7,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 from time import monotonic
+from typing import NamedTuple, Optional
 
 import pexpect
 import rclpy
@@ -18,6 +18,17 @@ from sensor_msgs.msg import JointState
 from tf2_ros import Buffer, TransformListener
 
 from basic_robot.mobile_manipulator import DRIVES
+
+
+class OdomSample(NamedTuple):
+    x: float
+    y: float
+    z: float
+    roll: float
+    pitch: float
+    yaw: float
+    j1: Optional[float]
+    speed: float
 
 
 class Monitor(Node):
@@ -39,12 +50,14 @@ class Monitor(Node):
         self.odom = msg
         pose = msg.pose.pose
         q = pose.orientation
-        roll = atan2(2 * (q.w*q.x + q.y*q.z), 1 - 2 * (q.x*q.x + q.y*q.y))
-        pitch = asin(max(-1, min(1, 2 * (q.w*q.y - q.z*q.x))))
-        yaw = atan2(2 * (q.w*q.z + q.x*q.y), 1 - 2 * (q.y*q.y + q.z*q.z))
-        self.samples.append((pose.position.x, pose.position.y, pose.position.z, roll, pitch, yaw,
-                             self.joints.get('j1'), hypot(msg.twist.twist.linear.x,
-                                                         msg.twist.twist.linear.y)))
+        roll = atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
+        pitch = asin(max(-1, min(1, 2 * (q.w * q.y - q.z * q.x))))
+        yaw = atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        velocity = msg.twist.twist.linear
+        self.samples.append(OdomSample(
+            pose.position.x, pose.position.y, pose.position.z, roll, pitch, yaw,
+            self.joints.get('j1'), hypot(velocity.x, velocity.y),
+        ))
 
     def until(self, condition, timeout):
         end = monotonic() + timeout
@@ -96,11 +109,14 @@ def drive(console, monitor):
 def report(samples):
     assert len(samples) >= 20, 'Missing odometry samples'
     start = samples[0]
-    distance = max(hypot(s[0] - start[0], s[1] - start[1]) for s in samples)
-    yaw = max(abs(atan2(sin(s[5]-start[5]), cos(s[5]-start[5]))) for s in samples)
-    max_tilt = max(max(abs(s[3]), abs(s[4])) for s in samples)
-    j1_when_driving = [sample[6] for sample in samples if sample[6] is not None
-                       and sample[7] > 0.03]
+    distance = max(hypot(sample.x - start.x, sample.y - start.y) for sample in samples)
+    heading_changes = (sample.yaw - start.yaw for sample in samples)
+    yaw = max(abs(atan2(sin(delta), cos(delta))) for delta in heading_changes)
+    max_tilt = max(max(abs(sample.roll), abs(sample.pitch)) for sample in samples)
+    min_height = min(sample.z for sample in samples)
+    j1_when_driving = [
+        sample.j1 for sample in samples if sample.j1 is not None and sample.speed > 0.03
+    ]
     assert len(j1_when_driving) >= 5, 'The chassis did not move while joint states were sampled'
     joint_range = max(j1_when_driving) - min(j1_when_driving)
     result = {
@@ -108,7 +124,7 @@ def report(samples):
         'displacement_m': round(distance, 3),
         'yaw_change_rad': round(yaw, 3),
         'max_abs_roll_or_pitch_rad': round(max_tilt, 3),
-        'min_base_z_m': round(min(s[2] for s in samples), 3),
+        'min_base_z_m': round(min_height, 3),
         'j1_range_while_driving_rad': round(joint_range, 3),
         'tf_odom_to_link7': True,
     }
@@ -116,11 +132,11 @@ def report(samples):
     assert distance > 0.20, f'Rover displacement {distance:.3f} m is too small'
     assert yaw > 0.10, f'Rover heading change {yaw:.3f} rad is too small'
     assert joint_range > 0.30, f'Only {joint_range:.3f} rad of arm motion during driving'
-    assert max_tilt < 0.30 and min(s[2] for s in samples) > 0.05, 'Rover lost stability'
+    assert max_tilt < 0.30 and min_height > 0.05, 'Rover lost stability'
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Check Rover and Puma motion in the same Gazebo run.')
     parser.add_argument('--mavproxy', default='mavproxy.py')
     args = parser.parse_args()
     rclpy.init()

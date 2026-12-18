@@ -79,7 +79,6 @@
     <xacro:if value="$(arg standalone)">
         <link name="world"/>
 
-        <!-- Virtual Joint to move robot towards X -->
         <joint name="base_x" type="prismatic">
             <parent link="world"/>
             <child link="virtual_link_x"/>
@@ -88,7 +87,6 @@
             <limit lower="-10.0" upper="10.0" effort="1000.0" velocity="1.0"/>
         </joint>
 
-        <!-- Virtual Link X -->
         <link name="virtual_link_x">
             <inertial>
                 <mass value="0.01"/>
@@ -96,7 +94,6 @@
             </inertial>
         </link>
 
-        <!-- Virtual Joint to move robot towards Y -->
         <joint name="base_y" type="prismatic">
             <parent link="virtual_link_x"/>
             <child link="virtual_link_y"/>
@@ -105,7 +102,6 @@
             <limit lower="-10.0" upper="10.0" effort="1000.0" velocity="1.0"/>
         </joint>
 
-        <!-- Virtual Link Y -->
         <link name="virtual_link_y">
             <inertial>
                 <mass value="0.01"/>
@@ -113,7 +109,6 @@
             </inertial>
         </link>
 
-        <!-- Virtual Joint to move robot towards Z -->
         <joint name="base_z" type="prismatic">
             <parent link="virtual_link_y"/>
             <child link="link1"/>
@@ -124,7 +119,6 @@
 
     </xacro:if>
 
-    <!-- Waist / Pedestal -->   
     <link name="link1">
         <visual>
             <origin rpy="0 0 ${M_PI/2}"/>
@@ -148,7 +142,7 @@
         <parent link="link1"/>
         <child link="link2"/>
         <origin xyz="0 0 ${d_1}" rpy="${M_PI/2} 0 0"/>
-        <axis xyz="0 1 0"/> <!-- This is described in child frame -->
+        <axis xyz="0 1 0"/>
         <limit effort="1000.0" lower="${-M_PI}" upper="${M_PI}" velocity="1.0"/>
     </joint>
 
@@ -175,7 +169,7 @@
         <parent link="link2"/>
         <child link="link3"/>
         <origin xyz="0 0 ${d_2}" rpy="0 0 0"/>
-        <axis xyz="0 0 1"/> <!-- This is descibed in child frame -->
+        <axis xyz="0 0 1"/>
         <limit effort="1000.0" lower="${-M_PI/2}" upper="${M_PI/2}" velocity="1.0"/>
     </joint>
 
@@ -205,8 +199,7 @@
                 <cylinder radius="${radius_3_3}" length="${length_3_3}"/>
             </geometry>
         </collision>
-        <!-- Uniform-density estimate for the three shoulder collision shapes.
-             Sum their central tensors about the compound center of mass. -->
+        <!-- Combine the three shoulder shapes using their volumes and the parallel-axis theorem. -->
         <xacro:property name="v3a" value="${M_PI * radius_3_1**2 * length_3_1}"/>
         <xacro:property name="v3b" value="${length_3_2 * width_3_2 * height_3_2}"/>
         <xacro:property name="v3c" value="${M_PI * radius_3_3**2 * length_3_3}"/>
@@ -241,7 +234,7 @@
         <parent link="link3"/>
         <child link="link4"/>
         <origin xyz="${a_2} 0 ${a_3}" rpy="0 0 ${-M_PI/2}"/>
-        <axis xyz="0 0 1"/> <!-- This is descibed in child frame -->
+        <axis xyz="0 0 1"/>
         <limit effort="1000.0" lower="${-M_PI/2}" upper="${M_PI/2}" velocity="1.0"/>
     </joint>
 
@@ -268,7 +261,7 @@
         <parent link="link4"/>
         <child link="link5"/>
         <origin xyz="${d_4-0.071} 0 ${-a_3}" rpy="${M_PI/2} 0 ${M_PI/2}"/>
-        <axis xyz="0 0 1"/> <!-- This is descibed in child frame -->
+        <axis xyz="0 0 1"/>
         <limit effort="1000.0" lower="${-M_PI/2}" upper="${M_PI/2}" velocity="1.0"/>
     </joint>
 
@@ -295,7 +288,7 @@
         <parent link="link5"/>
         <child link="link6"/>
         <origin xyz="0 0 0.071" rpy="${M_PI/2} 0 0"/>
-        <axis xyz="0 0 1"/> <!-- This is descibed in child frame -->
+        <axis xyz="0 0 1"/>
         <limit effort="1000.0" lower="${-M_PI/2}" upper="${M_PI/2}" velocity="1.0"/>
     </joint>
 
@@ -321,7 +314,7 @@
         <parent link="link6"/>
         <child link="link7"/>
         <origin xyz="0 ${d_6} 0" rpy="${-M_PI/2} 0 0"/>
-        <axis xyz="0 0 1"/> <!-- This is descibed in child frame -->
+        <axis xyz="0 0 1"/>
         <limit effort="1000.0" lower="${-M_PI/2}" upper="${M_PI/2}" velocity="1.0"/>
     </joint>
 
@@ -345,7 +338,6 @@
     </link>
 
     <xacro:if value="$(arg standalone)">
-        <!-- ROS 2 Control Hardware Interface -->
         <ros2_control name="GazeboSimSystem" type="system">
             <hardware>
                 <plugin>gz_ros2_control/GazeboSimSystem</plugin>
@@ -397,7 +389,6 @@
             </joint>
         </ros2_control>
 
-        <!-- Gazebo Harmonic ROS 2 Control Plugin -->
         <gazebo>
             <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
                 <parameters>$(find basic_robot)/config/controllers.yaml</parameters>

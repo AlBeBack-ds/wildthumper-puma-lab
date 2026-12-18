@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Check model composition, inertia and sampled clearance before bringing up Gazebo."""
 from itertools import product
 from math import cos, radians, sin
 from pathlib import Path
@@ -19,9 +18,9 @@ def transform(element):
         roll, pitch, yaw = map(radians, (roll, pitch, yaw))
     cr, sr, cp, sp, cy, sy = cos(roll), sin(roll), cos(pitch), sin(pitch), cos(yaw), sin(yaw)
     matrix[:3, :3] = (
-        (cy*cp, cy*sp*sr-sy*cr, cy*sp*cr+sy*sr),
-        (sy*cp, sy*sp*sr+cy*cr, sy*sp*cr-cy*sr),
-        (-sp, cp*sr, cp*cr),
+        (cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr),
+        (sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr),
+        (-sp, cp * sr, cp * cr),
     )
     matrix[:3, 3] = (x, y, z)
     return matrix
@@ -72,11 +71,14 @@ def main():
     for name, link in links.items():
         inertial = link.find('inertial')
         mass = float(inertial.findtext('mass'))
-        def getter(component):
-            return float(inertial.findtext('inertia/i' + component, '0'))
-
-        inertia = [[getter(component) for component in row]
-                   for row in (('xx', 'xy', 'xz'), ('xy', 'yy', 'yz'), ('xz', 'yz', 'zz'))]
+        components = {
+            name: float(inertial.findtext(f'inertia/i{name}', '0'))
+            for name in ('xx', 'xy', 'xz', 'yy', 'yz', 'zz')
+        }
+        inertia = [
+            [components[name] for name in row]
+            for row in (('xx', 'xy', 'xz'), ('xy', 'yy', 'yz'), ('xz', 'yz', 'zz'))
+        ]
         principal = np.linalg.eigvalsh(inertia)
         assert mass > 0 and min(principal) > 0, name
         assert principal[0] + principal[1] >= principal[2] - 1e-10, name
@@ -104,8 +106,6 @@ def main():
             return nominal_transform(relative, angles) @ transform(pose) @ rotation(axis, angles[name])
         return nominal_transform(relative, angles) @ transform(pose)
 
-    # Joint rotations that shift the center of mass are sampled at the ends
-    # and midpoint of each interval. The test models a level, static platform.
     deck = links['top_chassis_link'].find('collision')
     thickness = float(deck.findtext('geometry/box/size').split()[2])
     deck_top_offset = transform(deck.find('pose'))[2, 3] + thickness / 2
@@ -116,7 +116,8 @@ def main():
     wheel_centers = [nominal_transform(name, {})[:2, 3]
                      for name in links if name.endswith('_wheel_link')]
     support = np.max(np.abs(wheel_centers), axis=0)
-    for position in product(*[(-spec[0], 0, spec[0]) for spec in DRIVES.values()]):
+    angle_limits = [spec[0] for spec in DRIVES.values()]
+    for position in product(*[(-limit, 0, limit) for limit in angle_limits]):
         angles = dict(zip(DRIVES, position))
         frames = {name: nominal_transform(name, angles) for name in links}
         center = sum(mass * (frames[name] @ local_centers[name])

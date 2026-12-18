@@ -1,4 +1,3 @@
-"""Compose the Wild Thumper SDF with the Puma560 Xacro supplied by the course."""
 from copy import deepcopy
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -27,7 +26,7 @@ def command_topic(name):
     return f'/arm/{name}/cmd_pos'
 
 
-def put(parent, tag, value, **attributes):
+def add_element(parent, tag, value, **attributes):
     element = ET.SubElement(parent, tag, attributes)
     element.text = str(value)
     return element
@@ -46,33 +45,33 @@ def pose_from_origin(element):
 
 def arm_link(model, source, parent_joint, colors):
     link = ET.SubElement(model, 'link', name=source.attrib['name'])
-    put(link, 'pose', '0 0 0 0 0 0', relative_to=parent_joint)
+    add_element(link, 'pose', '0 0 0 0 0 0', relative_to=parent_joint)
     inertial = source.find('inertial')
     target = ET.SubElement(link, 'inertial')
-    put(target, 'pose', pose_from_origin(inertial))
-    put(target, 'mass', scaled(inertial.find('mass').attrib['value'], ARM_SCALE**3))
+    add_element(target, 'pose', pose_from_origin(inertial))
+    add_element(target, 'mass', scaled(inertial.find('mass').attrib['value'], ARM_SCALE**3))
     tensor = ET.SubElement(target, 'inertia')
     for key, value in inertial.find('inertia').attrib.items():
-        put(tensor, key, scaled(value, ARM_SCALE**5))
+        add_element(tensor, key, scaled(value, ARM_SCALE**5))
 
     for tag in ('visual', 'collision'):
         for index, shape in enumerate(source.findall(tag)):
-            part = ET.SubElement(link, tag, name=f'{link.attrib["name"]}_{tag}_{index}')
-            put(part, 'pose', pose_from_origin(shape))
+            name = link.attrib['name']
+            part = ET.SubElement(link, tag, name=f'{name}_{tag}_{index}')
+            add_element(part, 'pose', pose_from_origin(shape))
             geometry = ET.SubElement(part, 'geometry')
             primitive = shape.find('geometry')[0]
             target = ET.SubElement(geometry, primitive.tag)
             for key, value in primitive.attrib.items():
                 if key == 'filename':
-                    put(target, 'uri', value.replace('package://', 'model://', 1))
+                    add_element(target, 'uri', value.replace('package://', 'model://', 1))
                 else:
-                    put(target, key, scaled(value))
+                    add_element(target, key, scaled(value))
             if tag == 'visual':
                 color = colors[shape.find('material').attrib['name']]
                 material = ET.SubElement(part, 'material')
-                put(material, 'ambient', color)
-                put(material, 'diffuse', color)
-    return link
+                add_element(material, 'ambient', color)
+                add_element(material, 'diffuse', color)
 
 
 def attach_arm(model, share):
@@ -87,59 +86,57 @@ def attach_arm(model, share):
     deck = model.find("link[@name='top_chassis_link']/collision")
     thickness = float(deck.findtext('geometry/box/size').split()[2])
     deck_top = float(deck.findtext('pose').split()[2]) + thickness / 2
-    # The adapter's bottom coincides with the top of the deck. Its height
-    # leaves clearance for the arm throughout the configured angular ranges.
-    adapter_height = 0.028
-    adapter_size = f'0.116 0.114 {adapter_height}'
+    length, width, adapter_height = 0.116, 0.114, 0.028
+    adapter_size = f'{length} {width} {adapter_height}'
     adapter_joint = ET.SubElement(model, 'joint', name='adapter_joint', type='fixed')
-    put(adapter_joint, 'pose', f'0 0 {deck_top:g} 0 0 0', relative_to='top_chassis_link')
-    put(adapter_joint, 'parent', 'top_chassis_link')
-    put(adapter_joint, 'child', 'puma_adapter')
+    add_element(adapter_joint, 'pose', f'0 0 {deck_top:g} 0 0 0', relative_to='top_chassis_link')
+    add_element(adapter_joint, 'parent', 'top_chassis_link')
+    add_element(adapter_joint, 'child', 'puma_adapter')
     adapter = ET.SubElement(model, 'link', name='puma_adapter')
-    put(adapter, 'pose', '0 0 0 0 0 0', relative_to='adapter_joint')
+    add_element(adapter, 'pose', '0 0 0 0 0 0', relative_to='adapter_joint')
     center = f'0 0 {adapter_height / 2:g} 0 0 0'
-    width, length = 0.114, 0.116
     mass = 0.16
     inertial = ET.SubElement(adapter, 'inertial')
-    put(inertial, 'pose', center)
-    put(inertial, 'mass', mass)
+    add_element(inertial, 'pose', center)
+    add_element(inertial, 'mass', mass)
     tensor = ET.SubElement(inertial, 'inertia')
     for axis, dimensions in {'ixx': (width, adapter_height), 'iyy': (length, adapter_height),
                              'izz': (length, width)}.items():
-        put(tensor, axis, mass * sum(d*d for d in dimensions) / 12)
+        add_element(tensor, axis, mass * sum(d*d for d in dimensions) / 12)
     for tag in ('visual', 'collision'):
         shape = ET.SubElement(adapter, tag, name=f'adapter_{tag}')
-        put(shape, 'pose', center)
-        put(ET.SubElement(ET.SubElement(shape, 'geometry'), 'box'), 'size', adapter_size)
+        add_element(shape, 'pose', center)
+        add_element(ET.SubElement(ET.SubElement(shape, 'geometry'), 'box'), 'size', adapter_size)
         if tag == 'visual':
             material = ET.SubElement(shape, 'material')
-            put(material, 'ambient', '0.22 0.28 0.34 1')
-            put(material, 'diffuse', '0.32 0.40 0.45 1')
+            add_element(material, 'ambient', '0.22 0.28 0.34 1')
+            add_element(material, 'diffuse', '0.32 0.40 0.45 1')
 
     mount = ET.SubElement(model, 'joint', name='puma_mount_joint', type='fixed')
-    put(mount, 'pose', f'0 0 {adapter_height} 0 0 0', relative_to='puma_adapter')
-    put(mount, 'parent', 'puma_adapter')
-    put(mount, 'child', 'link1')
+    add_element(mount, 'pose', f'0 0 {adapter_height} 0 0 0', relative_to='puma_adapter')
+    add_element(mount, 'parent', 'puma_adapter')
+    add_element(mount, 'child', 'link1')
 
     for source in robot.findall('link'):
         joint = joints.get(source.attrib['name'])
-        arm_link(model, source, joint.attrib['name'] if joint is not None
-                 else 'puma_mount_joint', colors)
+        parent_joint = joint.attrib['name'] if joint is not None else 'puma_mount_joint'
+        arm_link(model, source, parent_joint, colors)
 
-    for name, source in ((joint.attrib['name'], joint) for joint in joints.values()):
+    for source in joints.values():
+        name = source.attrib['name']
         angle, effort, kp, ki, kd, integral, damping = DRIVES[name]
         parent = source.find('parent').attrib['link']
         joint = ET.SubElement(model, 'joint', name=name, type='revolute')
-        put(joint, 'pose', pose_from_origin(source), relative_to=parent)
-        put(joint, 'parent', parent)
-        put(joint, 'child', source.find('child').attrib['link'])
+        add_element(joint, 'pose', pose_from_origin(source), relative_to=parent)
+        add_element(joint, 'parent', parent)
+        add_element(joint, 'child', source.find('child').attrib['link'])
         axis = ET.SubElement(joint, 'axis')
-        put(axis, 'xyz', source.find('axis').attrib['xyz'])
+        add_element(axis, 'xyz', source.find('axis').attrib['xyz'])
         limit = ET.SubElement(axis, 'limit')
         for key, value in {'lower': -angle, 'upper': angle, 'effort': effort,
                            'velocity': 1.0}.items():
-            put(limit, key, value)
-        put(ET.SubElement(axis, 'dynamics'), 'damping', damping)
+            add_element(limit, key, value)
+        add_element(ET.SubElement(axis, 'dynamics'), 'damping', damping)
 
         controller = ET.SubElement(model, 'plugin', {
             'filename': 'gz-sim-joint-position-controller-system',
@@ -149,7 +146,7 @@ def attach_arm(model, share):
                            'p_gain': kp, 'i_gain': ki, 'd_gain': kd,
                            'i_min': -integral, 'i_max': integral,
                            'cmd_min': -effort, 'cmd_max': effort}.items():
-            put(controller, key, value)
+            add_element(controller, key, value)
 
 
 def build_model(share):
@@ -169,7 +166,6 @@ def build_model(share):
     deck.find('geometry/box/size').text = '0.38 0.12 0.0322'
     deck.find('pose').text = '0 0 0.0036 0 0 0'
 
-    # The base link represents the battery pack under the upper deck.
     battery = model.find("link[@name='base_link']/inertial")
     mass = 0.55
     length, width, height = 0.26, 0.10, 0.025
@@ -189,8 +185,8 @@ def build_model(share):
     state = model.find("plugin[@name='gz::sim::systems::JointStatePublisher']")
     state.find('topic').text = JOINT_STATES
     odometry = model.find("plugin[@name='gz::sim::systems::OdometryPublisher']")
-    put(odometry, 'odom_topic', ODOM)
-    put(odometry, 'tf_topic', ODOM_TF)
+    add_element(odometry, 'odom_topic', ODOM)
+    add_element(odometry, 'tf_topic', ODOM_TF)
 
     attach_arm(model, share)
     return model
@@ -205,9 +201,9 @@ def description_for_rviz(model):
             child = dynamics.find(field)
             if child is not None:
                 dynamics.remove(child)
-    for imu in display_model.findall('link'):
-        for sensor in imu.findall('sensor'):
-            imu.remove(sensor)
+    for link in display_model.findall('link'):
+        for sensor in link.findall('sensor'):
+            link.remove(sensor)
     for material in display_model.findall('.//material'):
         pbr = material.find('pbr')
         if pbr is not None:
@@ -224,6 +220,6 @@ def description_for_rviz(model):
 def write_world(share, model, destination):
     tree = ET.parse(Path(share) / 'worlds/mobile_manipulator.sdf')
     # Wheel radius 62 mm and wheel centers 30–35 mm below base_link.
-    put(model, 'pose', '0 0 0.105 0 0 0')
+    add_element(model, 'pose', '0 0 0.105 0 0 0')
     tree.getroot().find('world').append(model)
     tree.write(destination, encoding='utf-8', xml_declaration=True)
